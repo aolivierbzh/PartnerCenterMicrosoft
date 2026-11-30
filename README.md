@@ -1,68 +1,75 @@
-.SYNOPSIS
-    Ce script PowerShell applique des rôles Azure spécifiques au groupe de sécurité "Foreign Principal"
-    pour l'ensemble des abonnements Azure présents dans un Azure plan. Il supprime également le rôle "Owner"
-    pour ce groupe après l'attribution des rôles moins privilégiés.
+# PartnerCenterMicrosoft – CSP / GDAP Azure
 
-.DESCRIPTION
-    Ce script effectue les actions suivantes :
-    1. Configure le chemin du fichier de log et du fichier csv de controle.
-    2. Vérification des droits administrateur et relance.
-    (Option, commenté L105) 3. Détection de la version de PowerShell 7+ et mise à jour si nécessaire via winget. 
-    4. Vérifie et définit la politique d'exécution PowerShell sur RemoteSigned.
-    (Option, commenté L155) 5. Installe et importe le module Az si nécessaire.
-    6. Demande une connexion à Azure via l'authentification de l'appareil.
-    7. Récupère tous les abonnements Azure associés au compte connecté.
-    8. Définit l'ID de l'objet du groupe de sécurité "Foreign Principal".
-    9. Applique les rôles spécifiés (Reader, Billing Reader, Monitoring Reader, Quota Request Operator,
-       Support Request Contributor, Reservation Purchaser) au niveau du groupe de management racine ou par abonnement.
-    10. Applique le rôle "Cost Management Contributor" spécifiquement à chaque abonnement.
-    11. Vérifie si le groupe "Foreign Principal" a le rôle "Owner" sur chaque abonnement ou groupe de management racine,
-        puis supprime ces attributions de rôle.
-    12. Exporte un rapport CSV détaillé incluant les rôles 'Owner' trouvés et supprimés.
-    13. Déconnecte le compte Azure.
+## CSP_GDAP_Azure_v6.ps1 (FR)
 
-.NOTES
-    Prérequis :
-    - Le script doit être exécuté par un utilisateur disposant des droits suffisants (ex: Global Admin ou User Access Administrator)
-      pour attribuer et supprimer des rôles au niveau du groupe de management racine et/ou des abonnements.
-    - La relation d'administration entre le fournisseur CSP et le client final doit être active.
-    - L'ID de l'objet du groupe de sécurité "Foreign Principal" doit être défini dans la variable `$ForeignPrincipalObjectId`.
-    - Nécessite la connectivité Internet.
-    - il recommandé d'utiliser Powershell en version 7.x & + 
-    - winget doit être installé pour la mise à jour automatique de PowerShell.
-    - L'UAC peut demander une confirmation lors de l'exécution.
+### Objectif
+Applique des rôles Azure de moindre privilège au groupe **Foreign Principal** (groupe du tenant partenaire CSP)
+sur chaque abonnement actif d'un tenant client, puis supprime son rôle **Owner**.
+La suppression d'Owner n'a lieu que si tous les rôles cibles sont bien en place sur l'abonnement.
 
+Rôles appliqués : Reader, Billing Reader, Monitoring Reader, Quota Request Operator,
+Support Request Contributor, Reservation Purchaser, Cost Management Contributor.
 
-=====================================================================================================================================================
+### Fonctionnement
+1. Connexion à Azure (device code) sur le tenant client passé en paramètre.
+2. Liste des abonnements du tenant ; les abonnements non actifs sont ignorés et journalisés.
+3. Pour chaque abonnement, une seule lecture des affectations directes du Foreign Principal
+   (les rôles hérités d'un management group ne sont jamais modifiés).
+4. Ajout des rôles manquants (`-ObjectType ForeignGroup`).
+5. Suppression d'Owner au niveau de l'abonnement, seulement si aucun ajout n'a échoué.
+6. Exports : log, rapport des actions (CSV) et inventaire des abonnements (CSV, type d'offre via QuotaId).
 
-.SYNOPSIS
-This PowerShell script applies specific Azure roles to the “ForeignPrincipal” security group for all Azure subscriptions in an Azure plan. It also 
-removes the “Owner” role for this group after assigning less privileged roles.
+### Paramètres
+| Paramètre | Obligatoire | Description |
+|---|---|---|
+| `-TenantId` | Oui | Tenant du client final |
+| `-ForeignPrincipalObjectId` | Non | ObjectId du Foreign Principal (valeur par défaut dans le script) |
+| `-DryRun` | Non | Simulation : aucune modification, actions prévues tracées (`WouldAdd`, `WouldRemove`) |
+| `-OutputPath` | Non | Dossier des logs et rapports (`C:\AzureGDAPLogs` sous Windows, `~/AzureGDAPLogs` ailleurs) |
 
-DESCRIPTION
-This script performs the following actions:
-	1. Configures the path for the log file and control CSV file.
-	2. Verifies administrator rights and restarts.
-	(Option, commented L105) 3. Detects PowerShell 7+ version and updates if necessary via winget. 
-  4. Checks and sets the PowerShell execution policy to RemoteSigned.
-  (Option, commented L155) 5. Installs and imports the Az module if necessary.
-  6. Requests a connection to Azure via device authentication.
-  7. Retrieves all Azure subscriptions associated with the connected account.
-	8. Sets the object ID of the “Foreign Principal” security group.
-	9. Applies the specified roles (Reader, Billing Reader, Monitoring Reader, Quota Request Operator,Support Request Contributor, Reservation Purchaser) 
-     at the root management group or subscription level.
-	10. Apply the “Cost Management Contributor” role specifically to each subscription.
-	11. Check whether the “Foreign Principal” group has the “Owner” role on each subscription or root management group,
-		  then remove these role assignments.
-	12. Export a detailed CSV report including the ‘Owner’ roles found and removed.
-  13. Disconnect the Azure account.
+### Exemples
+```powershell
+# Simulation (à faire en premier)
+.\CSP_GDAP_Azure_v6.ps1 -TenantId <tenant-client> -DryRun
 
-NOTES
-Prerequisites:
-	- The script must be run by a user with sufficient rights (e.g., Global Admin or User Access Administrator) to assign and remove roles at the root management group and/or subscription level.
-  - The administrative relationship between the CSP provider and the end customer must be active.
-	- The ID of the “Foreign Principal” security group object must be defined in the `$ForeignPrincipalObjectId` variable.
-	- Requires Internet connectivity.
-  - It is recommended to use Powershell version 7.x & +
-	- winget must be installed for automatic PowerShell updates.
-	- UAC may request confirmation during execution.
+# Application
+.\CSP_GDAP_Azure_v6.ps1 -TenantId <tenant-client>
+```
+
+### Prérequis
+- PowerShell 7+
+- Modules `Az.Accounts` et `Az.Resources` (`Install-Module Az.Accounts, Az.Resources`)
+- Compte Global Administrator, ou User Access Administrator / Owner sur les abonnements
+- Relation GDAP active entre le partenaire CSP et le client
+
+### Fichiers produits
+- `GDAP_<date>.log` : journal d'exécution
+- `GDAP_Report_<date>.csv` : actions par abonnement (Added, Removed, Kept, Error, WouldAdd, WouldRemove)
+- `GDAP_Billing_<date>.csv` : inventaire des abonnements (QuotaId, catégorie, état)
+
+Les CSV utilisent le séparateur `;` et l'encodage UTF-8 avec BOM pour s'ouvrir directement dans Excel FR.
+
+### Risque
+La suppression du rôle Owner peut impacter certains services. Toujours lancer `-DryRun` et relire le rapport avant.
+
+### Historique
+- **v6** : paramètres en ligne de commande, `-TenantId` obligatoire, Owner conservé si un rôle n'a pas pu être ajouté,
+  filtrage des rôles hérités, `ForeignGroup` sur l'ajout, une lecture par abonnement, abonnements désactivés ignorés,
+  inventaire corrigé (QuotaId), CSV compatibles Excel FR, bilan en fin d'exécution.
+- **v5** : conservée dans le dépôt (`CSP_GDAP_Azure_v5.ps1`).
+
+---
+
+## CSP_GDAP_Azure_v6.ps1 (EN)
+
+Applies least-privilege Azure roles to the CSP **Foreign Principal** group on every enabled subscription of a
+customer tenant, then removes its **Owner** role, only when all target roles are in place on that subscription.
+
+```powershell
+.\CSP_GDAP_Azure_v6.ps1 -TenantId <customer-tenant> -DryRun   # simulation first
+.\CSP_GDAP_Azure_v6.ps1 -TenantId <customer-tenant>
+```
+
+Requirements: PowerShell 7+, `Az.Accounts` and `Az.Resources`, Global Administrator or User Access Administrator / Owner
+on the subscriptions, active GDAP relationship. Inherited (management group) assignments are never modified.
+Outputs: a log file, an action report CSV and a subscription inventory CSV.
