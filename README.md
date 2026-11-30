@@ -67,7 +67,7 @@ AdminAgents du partenaire (Foreign Principal) et retrait du rôle Owner.
 | **v4.3** | 25/09/2025 | Liste des abonnements avec leur offre commerciale (table des offres MS-AZR). |
 | **v4.4** | 21/05/2026 | Retrait d'Owner limité aux abonnements (le traitement du management group racine est désactivé). Suppression par `RoleAssignmentId`, arrêt en erreur explicite. Merci David T. |
 | **v4.8** | 02/06/2026 | Réécriture simplifiée : tous les rôles appliqués par abonnement (plus de management group), mode simulation `$DryRun`, rapport CSV unique des actions (Added / Removed). Plus de modification de l'ExecutionPolicy ni d'installation automatique. |
-| **v5** | 22/06/2026 | Vérification des modules Az.Accounts / Az.Resources au démarrage. Inventaire des abonnements (offre, catégorie de facturation) exporté en CSV. Fichier `CSP_GDAP_Azure_v5.ps1`. |
+| **v5** | 22/06/2026 | Vérification des modules Az.Accounts / Az.Resources au démarrage. Inventaire des abonnements (offre, catégorie de facturation) exporté en CSV. Fichier `archives/CSP_GDAP_Azure_v5.ps1`. |
 | **v6** | 30/11/2026 | Paramètres en ligne de commande, `-TenantId` obligatoire. Owner conservé si un rôle n'a pas pu être ajouté. Rôles hérités ignorés. `ForeignGroup` sur l'ajout. Une lecture des affectations par abonnement. Abonnements désactivés ignorés. Inventaire corrigé (QuotaId). CSV compatibles Excel FR, bilan en fin d'exécution. Fichier `CSP_GDAP_Azure_v6.ps1`. |
 
 ### Points connus des anciennes versions
@@ -80,6 +80,9 @@ AdminAgents du partenaire (Foreign Principal) et retrait du rôle Owner.
 - **v5** : les appels `Write-Log` positionnels de l'inventaire font échouer l'export `GDAP_Billing`.
 
 Ces points sont tous corrigés dans la v6.
+
+### Archives
+Les versions précédentes sont conservées dans le dossier [`archives/`](archives/) (v1, v2, v3, v4.1 à v4.4, v4.8, v5), pour référence uniquement. Utiliser la v6 pour toute nouvelle exécution.
 
 ---
 
@@ -97,4 +100,4 @@ Requirements: PowerShell 7+, `Az.Accounts` and `Az.Resources`, Global Administra
 on the subscriptions, active GDAP relationship. Inherited (management group) assignments are never modified.
 Outputs: a log file, an action report CSV and a subscription inventory CSV.
 
-Version history (v1 to v6) and known issues of older versions: see *Historique des versions* above (French).
+Version history (v1 to v6) and known issues of older versions: see *Historique des versions* above (French). Previous versions are kept in [`archives/`](archives/), for reference only.
