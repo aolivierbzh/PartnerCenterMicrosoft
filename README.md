@@ -88,16 +88,84 @@ Les versions précédentes sont conservées dans le dossier [`archives/`](archiv
 
 ## CSP_GDAP_Azure_v6.ps1 (EN)
 
-Applies least-privilege Azure roles to the CSP **Foreign Principal** group on every enabled subscription of a
-customer tenant, then removes its **Owner** role, only when all target roles are in place on that subscription.
+### Purpose
+Applies least-privilege Azure roles to the **Foreign Principal** group (group from the CSP partner tenant)
+on every enabled subscription of a customer tenant, then removes its **Owner** role.
+Owner is only removed when all target roles are in place on the subscription.
 
+Roles applied: Reader, Billing Reader, Monitoring Reader, Quota Request Operator,
+Support Request Contributor, Reservation Purchaser, Cost Management Contributor.
+
+### How it works
+1. Connects to Azure (device code) on the customer tenant passed as a parameter.
+2. Lists the tenant's subscriptions; disabled subscriptions are skipped and logged.
+3. For each subscription, reads the Foreign Principal's direct assignments once
+   (roles inherited from a management group are never modified).
+4. Adds the missing roles (`-ObjectType ForeignGroup`).
+5. Removes Owner at subscription level, only if no role assignment failed.
+6. Exports: log, action report (CSV) and subscription inventory (CSV, offer type from QuotaId).
+
+### Parameters
+| Parameter | Required | Description |
+|---|---|---|
+| `-TenantId` | Yes | Customer tenant |
+| `-ForeignPrincipalObjectId` | No | Foreign Principal ObjectId (default value set in the script) |
+| `-DryRun` | No | Simulation: no change, planned actions are logged (`WouldAdd`, `WouldRemove`) |
+| `-OutputPath` | No | Logs and reports folder (`C:\AzureGDAPLogs` on Windows, `~/AzureGDAPLogs` elsewhere) |
+
+### Examples
 ```powershell
-.\CSP_GDAP_Azure_v6.ps1 -TenantId <customer-tenant> -DryRun   # simulation first
+# Simulation (run this first)
+.\CSP_GDAP_Azure_v6.ps1 -TenantId <customer-tenant> -DryRun
+
+# Apply
 .\CSP_GDAP_Azure_v6.ps1 -TenantId <customer-tenant>
 ```
 
-Requirements: PowerShell 7+, `Az.Accounts` and `Az.Resources`, Global Administrator or User Access Administrator / Owner
-on the subscriptions, active GDAP relationship. Inherited (management group) assignments are never modified.
-Outputs: a log file, an action report CSV and a subscription inventory CSV.
+### Prerequisites
+- PowerShell 7+
+- `Az.Accounts` and `Az.Resources` modules (`Install-Module Az.Accounts, Az.Resources`)
+- Global Administrator account, or User Access Administrator / Owner on the subscriptions
+- Active GDAP relationship between the CSP partner and the customer
 
-Version history (v1 to v6) and known issues of older versions: see *Historique des versions* above (French). Previous versions are kept in [`archives/`](archives/), for reference only.
+### Output files
+- `GDAP_<date>.log`: execution log
+- `GDAP_Report_<date>.csv`: actions per subscription (Added, Removed, Kept, Error, WouldAdd, WouldRemove)
+- `GDAP_Billing_<date>.csv`: subscription inventory (QuotaId, category, state)
+
+CSV files use the `;` delimiter and UTF-8 with BOM so they open directly in a French-locale Excel.
+
+### Risk
+Removing the Owner role may impact some services. Always run `-DryRun` and review the report first.
+
+## Version history
+
+The script was created to restore SCC's rights (as Microsoft CSP) on a customer's Azure subscriptions after a
+CSP migration, then evolved towards the GDAP model: least-privilege roles for the partner's AdminAgents group
+(Foreign Principal) and removal of the Owner role.
+
+| Version | Date | Main changes |
+|---|---|---|
+| **v1** | 13/12/2024 | First version. Three separate SCC security groups (FinOps, Support, Reader), each with its own roles, applied subscription by subscription as `ForeignGroup`. PowerShell transcript, ExecutionPolicy set to RemoteSigned and Az module installation. |
+| **v2 / v3** | 19/12/2024 – 19/02/2025 | Switch to a single group: the CSP AdminAgents group (Foreign Principal). Six roles applied at root (`/`) to cover all customer subscriptions. New prerequisite: User Access Administrator (Global Admin access elevation). v3 is the same as v2, after customer testing. |
+| **v4.1** | 25/07/2025 | `Write-Log` function, logs in `C:\AzureGDAPLogs`. Administrator rights check, PowerShell 7 install via winget, Az install/update. Roles applied at the root management group, or per subscription if it is not reachable. Reservation Purchaser added. Cost Management Contributor applied per subscription. First Owner role check. |
+| **v4.2** | 26/08/2025 | Owner role removal (root management group and subscriptions) and CSV report of Owner assignments found and removed. Script copied to `C:\AzureGDAPLogs`. PowerShell 7, Az and administrator blocks made optional (commented out). |
+| **v4.3** | 25/09/2025 | Subscription list with their commercial offer (MS-AZR offer table). |
+| **v4.4** | 21/05/2026 | Owner removal limited to subscriptions (root management group processing disabled). Removal by `RoleAssignmentId`, explicit error stop. Thanks to David T. |
+| **v4.8** | 02/06/2026 | Simplified rewrite: all roles applied per subscription (no management group), `$DryRun` simulation mode, single CSV action report (Added / Removed). No more ExecutionPolicy change or automatic installation. |
+| **v5** | 22/06/2026 | Az.Accounts / Az.Resources module check at startup. Subscription inventory (offer, billing category) exported to CSV. File `archives/CSP_GDAP_Azure_v5.ps1`. |
+| **v6** | 30/11/2026 | Command-line parameters, mandatory `-TenantId`. Owner kept if a role could not be added. Inherited roles ignored. `ForeignGroup` on assignment. One assignment read per subscription. Disabled subscriptions skipped. Fixed inventory (QuotaId). French-Excel-friendly CSV, summary at the end. File `CSP_GDAP_Azure_v6.ps1`. |
+
+### Known issues in older versions
+Keep these in mind if an older version has to be run again:
+- **v2 / v3**: the final check calls `Get-AzRoleAssignment -ObjectId` with the management group ID instead of the scope, so it returns nothing useful.
+- **v4.1**: the list of subscriptions with Owner is never populated, so the Owner CSV stays empty.
+- **v4.2 to v4.4**: `Get-AzADGroup -ObjectId $ForeignPrincipalObjectId.DisplayName` does not retrieve the group name (the group lives in the partner tenant), so messages show an empty name. `New-AzRoleAssignment` without `-ObjectType ForeignGroup` may fail on an external group.
+- **v4.3 / v4.4 / v5**: `Get-AzSubscription` does not return an `OfferType`, so the commercial offer always shows "Unknown". Several codes in the offer table are mislabelled (0145P = Azure in CSP, 0017P = Enterprise Agreement, 0022P = Azure Dev Essentials).
+- **v4.8 / v5**: the Owner role is removed even if adding the other roles failed, and roles inherited from a management group are taken into account.
+- **v5**: positional `Write-Log` calls in the inventory make the `GDAP_Billing` export fail.
+
+All of these are fixed in v6.
+
+### Archives
+Previous versions are kept in the [`archives/`](archives/) folder (v1, v2, v3, v4.1 to v4.4, v4.8, v5), for reference only. Use v6 for any new run.
