@@ -84,6 +84,15 @@ Ces points sont tous corrigés dans la v6.
 ### Archives
 Les versions précédentes sont conservées dans le dossier [`archives/`](archives/) (v1, v2, v3, v4.1 à v4.4, v4.8, v5), pour référence uniquement. Utiliser la v6 pour toute nouvelle exécution.
 
+## Guide client : accès conditionnel (FR)
+
+[`CSP - Configuration Customers Conditionnal Access_v2.pdf`](CSP%20-%20Configuration%20Customers%20Conditionnal%20Access_v2.pdf) explique au client
+comment exclure les utilisateurs de fournisseur de services du tenant SCC (`sccfrcsp.onmicrosoft.com`)
+de ses stratégies d'accès conditionnel Entra ID, pour que les techniciens SCC puissent intervenir via GDAP.
+Pourquoi, ce que l'exclusion autorise ou non, procédure pas à pas avec captures, vérification et retour arrière.
+
+La fiche d'origine (v1, captures seules) est dans [`archives/`](archives/).
+
 ---
 
 ## CSP_GDAP_Azure_v6.ps1 (EN)
@@ -169,3 +178,10 @@ All of these are fixed in v6.
 
 ### Archives
 Previous versions are kept in the [`archives/`](archives/) folder (v1, v2, v3, v4.1 to v4.4, v4.8, v5), for reference only. Use v6 for any new run.
+
+## Customer guide: Conditional Access (EN)
+
+[`CSP - Configuration Customers Conditionnal Access_v2.pdf`](CSP%20-%20Configuration%20Customers%20Conditionnal%20Access_v2.pdf) (in French) shows customers
+how to exclude service provider users from the SCC tenant (`sccfrcsp.onmicrosoft.com`) from their Entra ID
+Conditional Access policies, so SCC technicians can work through GDAP.
+The original sheet (v1, screenshots only) is in [`archives/`](archives/).
